@@ -270,3 +270,16 @@ tag:
     - '&5&&55 &6&&66 &7&&77 &8&&88 &9&&99'
     - '&7'
     - '&7&o((&f&oClic droit &7&opour l''utiliser))'
+
+# Sons (nom du son, volume, hauteur), entendus par le joueur qui renomme. Un son vide ou none = pas de son.
+sons:
+  # L'objet vient d'être renommé
+  renomme:
+    son: ENTITY_EXPERIENCE_ORB_PICKUP
+    volume: 0.35
+    hauteur: 1.2
+  # Le menu du Nametag refuse : aucun objet posé, objet qui ne peut pas être renommé, inventaire plein
+  refus:
+    son: ENTITY_VILLAGER_NO
+    volume: 0.6
+    hauteur: 1.0

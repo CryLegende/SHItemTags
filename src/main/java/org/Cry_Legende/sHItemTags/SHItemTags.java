@@ -4,6 +4,9 @@ import de.tr7zw.nbtapi.NBT;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
+import org.bukkit.Sound;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -334,6 +337,34 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
             text = text.replace(replacements[i], replacements[i + 1]);
         }
         ActionLog.write(this, file, text);
+    }
+
+    /** Son de config.yml › sons, entendu par ce joueur seul. Son vide ou none : silence. */
+    void son(Player player, String key) {
+        ConfigurationSection section = getConfig().getConfigurationSection("sons." + key);
+        if (section == null) {
+            return;
+        }
+        String raw = section.getString("son", "").trim();
+        if (raw.isEmpty() || raw.equalsIgnoreCase("none")) {
+            return;
+        }
+        Sound sound;
+        if (raw.indexOf(':') >= 0 || raw.indexOf('.') >= 0) {
+            NamespacedKey id = NamespacedKey.fromString(raw.toLowerCase(Locale.ROOT));
+            sound = id == null ? null : Registry.SOUND_EVENT.get(id);
+        } else {
+            try {
+                sound = (Sound) Sound.class.getField(raw.toUpperCase(Locale.ROOT)).get(null);
+            } catch (ReflectiveOperationException | ClassCastException e) {
+                sound = null;
+            }
+        }
+        if (sound == null) {
+            getLogger().warning("Son inconnu dans config.yml (sons." + key + ") : " + raw);
+            return;
+        }
+        player.playSound(player.getLocation(), sound, (float) section.getDouble("volume", 1.0), (float) section.getDouble("hauteur", 1.0));
     }
 
     void give(Player player, ItemStack item) {

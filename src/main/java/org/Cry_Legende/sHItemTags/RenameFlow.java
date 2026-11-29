@@ -15,7 +15,6 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.ChatColor;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -232,12 +231,12 @@ final class RenameFlow implements Listener {
     private void validate(Player player, Inventory menu) {
         ItemStack item = menu.getItem(ITEM_SLOT);
         if (item == null || item.getType().isAir()) {
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1f);
+            plugin.son(player, "refus");
             return;
         }
         if (!canRename(item)) {
             player.sendActionBar(component(plugin.raw("menu.vitre-refus.nom")));
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1f);
+            plugin.son(player, "refus");
             return;
         }
         PlayerInventory inv = player.getInventory();
@@ -250,7 +249,7 @@ final class RenameFlow implements Listener {
         }
         if (slot < 0) {
             player.sendActionBar(component(plugin.raw("menu.inventaire-plein")));
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1f);
+            plugin.son(player, "refus");
             return;
         }
         menu.setItem(ITEM_SLOT, null);
@@ -541,7 +540,7 @@ final class RenameFlow implements Listener {
         meta.setDisplayName(name);
         item.setItemMeta(meta);
         plugin.msg(player, "renomme", "%name%", name);
-        player.playSound(player.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 0.8f, 1.2f);
+        plugin.son(player, "renomme");
     }
 
     /** Refus d'un nom interdit ou d'une imitation au moment de renommer (pas à l'aperçu) : utile à la modération. */
