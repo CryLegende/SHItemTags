@@ -1,6 +1,6 @@
-# SHItemTags - Nametag enchanté (remplace ItemTags)
+# SHItemTags - Nametag enchanté
 #
-# Le tag garde le marqueur NBT d'ItemTags (ItemTagType = ITEM_NAME_TAG) :
+# Le tag porte le marqueur NBT ItemTagType = ITEM_NAME_TAG :
 # les tags déjà en possession des joueurs restent utilisables.
 # Fonctionnement : clic droit avec le tag -> un menu s'ouvre, le joueur pose l'item au centre (vitre verte :
 # renommable, rouge : item interdit) et clique la vitre verte -> un dialogue demande le nom. « Aperçu » montre l'item renommé et dit si le nom sera refusé (mot interdit,
