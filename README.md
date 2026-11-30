@@ -4,7 +4,7 @@
 
 # SHItemTags
 
-*Nametags enchantés pour renommer un item en couleur (remplace ItemTags, compatible avec ses tags)*
+*Nametags enchantés pour renommer un item en couleur*
 
 <img src="https://img.shields.io/badge/Paper-26.3-f2a900?style=for-the-badge" alt="Paper 26.3"> <img src="https://img.shields.io/badge/Java-25-e76f00?style=for-the-badge" alt="Java 25"> <img src="https://img.shields.io/badge/SkyHand-Opale-3aa655?style=for-the-badge" alt="SkyHand Opale">
 
@@ -14,7 +14,7 @@
 
 ## Présentation
 
-Nametags enchantés pour renommer un item en couleur (remplace ItemTags, compatible avec ses tags)
+Nametags enchantés pour renommer un item en couleur
 
 Utilisé sur : **Opale**.
 
@@ -36,17 +36,17 @@ Avec SHLogs, dans `plugins/SHLogs/SHItemTags/<mois>/` (sans SHLogs, la console) 
 ## Dépendances
 
 - Obligatoires : `NBTAPI`
-- Facultatives : `ViaVersion` (repérer les clients sans dialogues), `SHLogs` (journal)
+- Optionnelles : `ViaVersion` (repérer les clients sans dialogues), `SHLogs` (journal)
 
 ## Commandes
 
 Commande `/shitemtags`, utilisable depuis la console (c'est ainsi que SHCrates donne un tag).
 
-| Commande | Description | Permission |
-|---|---|---|
-| `/shitemtags give <joueur> itemnametag [nombre]` | Donne des Nametags à un joueur. | `shitemtags.admin.give` |
-| `/shitemtags giveall itemnametag [nombre]` | Donne des Nametags à tous les joueurs connectés. | `shitemtags.admin.giveall` |
-| `/shitemtags reload` | Recharge `config.yml` et `messages.yml`. Une erreur de syntaxe annule le rechargement. | `shitemtags.admin.reload` |
+| Commande | Alias | Description | Permission |
+|---|---|---|---|
+| `/shitemtags give <joueur> itemnametag [nombre]` | — | Donne des Nametags à un joueur. | `shitemtags.admin.give` |
+| `/shitemtags giveall itemnametag [nombre]` | — | Donne des Nametags à tous les joueurs connectés. | `shitemtags.admin.giveall` |
+| `/shitemtags reload` | — | Recharge `config.yml` et `messages.yml`. Une erreur de syntaxe annule le rechargement. | `shitemtags.admin.reload` |
 
 Utiliser un Nametag (clic droit) ne demande aucune permission.
 
