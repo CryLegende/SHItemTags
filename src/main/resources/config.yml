@@ -238,6 +238,21 @@ items-interdits:
   - SPAWNER
   - PLAYER_HEAD
 
+# Menu de pose ouvert au clic droit (les textes sont dans messages.yml, section menu). Cases numérotées de 0 (en
+# haut à gauche) à lignes x 9 - 1.
+menu:
+  lignes: 3
+  # Case où le joueur pose l'item, case de la vitre qui valide, case de l'explication
+  case-item: 13
+  case-vitre: 15
+  case-info: 11
+  # Fond, objet de l'explication, et vitre : sans item, item renommable, item refusé
+  fond: BLACK_STAINED_GLASS_PANE
+  info: NAME_TAG
+  vitre-vide: WHITE_STAINED_GLASS_PANE
+  vitre-valider: LIME_STAINED_GLASS_PANE
+  vitre-refus: RED_STAINED_GLASS_PANE
+
 dialogues:
   # false : tout le monde écrit le nom dans le chat
   actif: true

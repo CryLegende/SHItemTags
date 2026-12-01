@@ -64,12 +64,6 @@ final class RenameFlow implements Listener {
     private static final Pattern HEX_LEGACY = Pattern.compile("§x((?:§[0-9a-fA-F]){6})");
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
 
-    /** Menu de pose (3 lignes) : l'item se pose au centre, la vitre à droite valide. */
-    private static final int SIZE = 27;
-    private static final int ITEM_SLOT = 13;
-    private static final int GLASS_SLOT = 15;
-    private static final int INFO_SLOT = 11;
-
     /** Item choisi : sa case et une copie, pour vérifier qu'il n'a pas changé au moment de valider. */
     private record Target(int slot, ItemStack snapshot) {
     }
@@ -85,9 +79,17 @@ final class RenameFlow implements Listener {
         }
     }
 
-    /** Menu de pose, reconnu à son propriétaire (holder). */
+    /**
+     * Menu de pose, reconnu à son propriétaire (holder). Garde la disposition avec laquelle il a été ouvert (config.yml ›
+     * menu) : un rechargement ne change pas les cases d'un menu déjà ouvert.
+     */
     private static final class Picker implements InventoryHolder {
+        private final SHItemTags.MenuLayout layout;
         private Inventory inventory;
+
+        Picker(SHItemTags.MenuLayout layout) {
+            this.layout = layout;
+        }
 
         @Override
         public Inventory getInventory() {
@@ -110,7 +112,7 @@ final class RenameFlow implements Listener {
         chatTargets.clear();
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (player.getOpenInventory().getTopInventory().getHolder() instanceof Picker picker) {
-                giveBack(player, picker.getInventory());
+                giveBack(player, picker);
                 player.closeInventory();
             }
         }
@@ -135,17 +137,18 @@ final class RenameFlow implements Listener {
     }
 
     private void openPicker(Player player) {
-        Picker holder = new Picker();
-        Inventory menu = Bukkit.createInventory(holder, SIZE, component(plugin.raw("menu.titre")));
+        SHItemTags.MenuLayout layout = plugin.settings().menu();
+        Picker holder = new Picker(layout);
+        Inventory menu = Bukkit.createInventory(holder, layout.size(), component(plugin.raw("menu.titre")));
         holder.inventory = menu;
-        ItemStack filler = button(Material.BLACK_STAINED_GLASS_PANE, " ", List.of());
-        for (int i = 0; i < SIZE; i++) {
-            if (i != ITEM_SLOT) {
+        ItemStack filler = button(layout.filler(), " ", List.of());
+        for (int i = 0; i < layout.size(); i++) {
+            if (i != layout.itemSlot()) {
                 menu.setItem(i, filler);
             }
         }
-        menu.setItem(INFO_SLOT, button(Material.NAME_TAG, plugin.raw("menu.info-nom"), plugin.rawList("menu.info-lore")));
-        refreshGlass(menu);
+        menu.setItem(layout.infoSlot(), button(layout.info(), plugin.raw("menu.info-nom"), plugin.rawList("menu.info-lore")));
+        refreshGlass(holder);
         player.openInventory(menu);
     }
 
@@ -160,15 +163,17 @@ final class RenameFlow implements Listener {
     }
 
     /** Vitre de validation : blanche sans item, verte si l'item posé peut être renommé, rouge sinon. */
-    private void refreshGlass(Inventory menu) {
-        ItemStack item = menu.getItem(ITEM_SLOT);
+    private void refreshGlass(Picker picker) {
+        Inventory menu = picker.getInventory();
+        SHItemTags.MenuLayout layout = picker.layout;
+        ItemStack item = menu.getItem(layout.itemSlot());
         String state = item == null || item.getType().isAir() ? "vitre-vide" : canRename(item) ? "vitre-valider" : "vitre-refus";
         Material material = switch (state) {
-            case "vitre-vide" -> Material.WHITE_STAINED_GLASS_PANE;
-            case "vitre-valider" -> Material.LIME_STAINED_GLASS_PANE;
-            default -> Material.RED_STAINED_GLASS_PANE;
+            case "vitre-vide" -> layout.glassEmpty();
+            case "vitre-valider" -> layout.glassOk();
+            default -> layout.glassRefused();
         };
-        menu.setItem(GLASS_SLOT, button(material, plugin.raw("menu." + state + ".nom"), plugin.rawList("menu." + state + ".lore")));
+        menu.setItem(layout.glassSlot(), button(material, plugin.raw("menu." + state + ".nom"), plugin.rawList("menu." + state + ".lore")));
     }
 
     @EventHandler
@@ -176,22 +181,22 @@ final class RenameFlow implements Listener {
         if (!(event.getView().getTopInventory().getHolder() instanceof Picker picker) || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        Inventory menu = picker.getInventory();
+        SHItemTags.MenuLayout layout = picker.layout;
         int raw = event.getRawSlot();
-        boolean top = raw >= 0 && raw < SIZE;
-        if (top && raw == GLASS_SLOT) {
+        boolean top = raw >= 0 && raw < layout.size();
+        if (top && raw == layout.glassSlot()) {
             event.setCancelled(true);
-            validate(player, menu);
+            validate(player, picker);
             return;
         }
         // Seule la case centrale bouge dans le menu ; dans l'inventaire du joueur tout est permis, sauf le double-clic
         // qui ramasserait les vitres
-        if ((top && raw != ITEM_SLOT) || event.getClick() == ClickType.DOUBLE_CLICK
+        if ((top && raw != layout.itemSlot()) || event.getClick() == ClickType.DOUBLE_CLICK
             || event.getAction() == InventoryAction.COLLECT_TO_CURSOR) {
             event.setCancelled(true);
             return;
         }
-        Bukkit.getScheduler().runTask(plugin, () -> refreshGlass(menu));
+        Bukkit.getScheduler().runTask(plugin, () -> refreshGlass(picker));
     }
 
     @EventHandler
@@ -200,25 +205,27 @@ final class RenameFlow implements Listener {
             return;
         }
         for (int raw : event.getRawSlots()) {
-            if (raw < SIZE && raw != ITEM_SLOT) {
+            if (raw < picker.layout.size() && raw != picker.layout.itemSlot()) {
                 event.setCancelled(true);
                 return;
             }
         }
-        Bukkit.getScheduler().runTask(plugin, () -> refreshGlass(picker.getInventory()));
+        Bukkit.getScheduler().runTask(plugin, () -> refreshGlass(picker));
     }
 
     @EventHandler
     public void onPickerClose(InventoryCloseEvent event) {
         if (event.getInventory().getHolder() instanceof Picker picker && event.getPlayer() instanceof Player player) {
-            giveBack(player, picker.getInventory());
+            giveBack(player, picker);
         }
     }
 
     /** Rend l'item posé au centre (fermeture, déconnexion, arrêt). */
-    private void giveBack(Player player, Inventory menu) {
-        ItemStack item = menu.getItem(ITEM_SLOT);
-        menu.setItem(ITEM_SLOT, null);
+    private void giveBack(Player player, Picker picker) {
+        Inventory menu = picker.getInventory();
+        int itemSlot = picker.layout.itemSlot();
+        ItemStack item = menu.getItem(itemSlot);
+        menu.setItem(itemSlot, null);
         if (item != null && !item.getType().isAir()) {
             plugin.give(player, item);
         }
@@ -228,8 +235,10 @@ final class RenameFlow implements Listener {
      * Vitre cliquée : l'item retourne dans une case vide de l'inventaire (jamais fusionné avec une autre pile, qui
      * serait renommée avec lui), puis le dialogue s'ouvre sur cette case.
      */
-    private void validate(Player player, Inventory menu) {
-        ItemStack item = menu.getItem(ITEM_SLOT);
+    private void validate(Player player, Picker picker) {
+        Inventory menu = picker.getInventory();
+        int itemSlot = picker.layout.itemSlot();
+        ItemStack item = menu.getItem(itemSlot);
         if (item == null || item.getType().isAir()) {
             plugin.son(player, "refus");
             return;
@@ -252,7 +261,7 @@ final class RenameFlow implements Listener {
             plugin.son(player, "refus");
             return;
         }
-        menu.setItem(ITEM_SLOT, null);
+        menu.setItem(itemSlot, null);
         inv.setItem(slot, item);
         Target target = new Target(slot, item.clone());
         player.closeInventory();

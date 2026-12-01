@@ -47,17 +47,34 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
     /** Réglages lus une fois par chargement (le clic droit et le contrôle d'un nom ne relisent pas la config). */
     record Settings(String cancelWord, int maxLength, BannedWords bannedWords, BannedWords imitations, String reservedChars,
                     Set<Material> bannedItems,
-                    Material tagMaterial, boolean dialogs, int minProtocol) {
+                    Material tagMaterial, boolean dialogs, int minProtocol, MenuLayout menu) {
     }
 
+    /** Menu de pose : taille, cases et matériaux (config.yml › menu). */
+    record MenuLayout(int size, int itemSlot, int glassSlot, int infoSlot, Material filler, Material info,
+                      Material glassEmpty, Material glassOk, Material glassRefused) {
+    }
+
+    /** Listes de mots et d'items du serveur : celles du jar n'y sont jamais ajoutées. */
+    private static final String[] CONTENT = {"mots-interdits.mots", "mots-interdits.morceaux", "mots-interdits.exceptions",
+        "imitations.mots", "imitations.morceaux", "imitations.exceptions", "items-interdits"};
+
     private volatile YamlConfiguration messages = new YamlConfiguration();
+    // config.yml lu par FichierConfig : complété des options nouvelles du jar, valeurs du jar par défaut
+    private volatile YamlConfiguration config = new YamlConfiguration();
     private volatile Settings settings;
     private DialogBlindness blindness;
     private RenameFlow flow;
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
+        try {
+            config = readConfig();
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().warning("config.yml illisible, valeurs par défaut utilisées : " + firstLine(e));
+            config = new YamlConfiguration();
+            config.setDefaults(jarFile("config.yml"));
+        }
         migrateMessages();
         try {
             messages = readMessages();
@@ -65,8 +82,8 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
             getLogger().warning("messages.yml illisible, textes par défaut utilisés : " + firstLine(e));
             messages = defaultMessages();
         }
-        settings = readSettings(getConfig());
-        blindness = new DialogBlindness(this, getConfig().getBoolean("aveugler-pendant-dialogues", true));
+        settings = readSettings(config);
+        blindness = new DialogBlindness(this, config.getBoolean("aveugler-pendant-dialogues", true));
         flow = new RenameFlow(this, blindness);
         getServer().getPluginManager().registerEvents(flow, this);
         getCommand("shitemtags").setExecutor(this);
@@ -91,7 +108,8 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
     private Settings readSettings(FileConfiguration config) {
         Set<Material> items = EnumSet.noneOf(Material.class);
         for (String name : config.getStringList("items-interdits")) {
-            Material material = Material.matchMaterial(name);
+            // Identifiant du jeu ou ancien nom ; un nom inconnu est signalé et ignoré
+            Material material = NomsJeu.materiau(name, null, null);
             if (material == null) {
                 getLogger().warning("items-interdits : matériau inconnu " + name);
             } else {
@@ -103,7 +121,7 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
             ? new BannedWords(List.of(), config.getStringList("mots-interdits"), List.of())
             : new BannedWords(config.getStringList("mots-interdits.mots"), config.getStringList("mots-interdits.morceaux"),
                 config.getStringList("mots-interdits.exceptions"));
-        Material tag = Material.matchMaterial(config.getString("tag.materiau", "NAME_TAG"));
+        Material tag = NomsJeu.materiau(config.getString("tag.materiau", "NAME_TAG"), getLogger(), "config.yml, tag.materiau");
         return new Settings(
             config.getString("mot-annulation", "annuler"),
             config.getInt("longueur-max", 45),
@@ -114,7 +132,42 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
             items,
             tag == null ? Material.NAME_TAG : tag,
             config.getBoolean("dialogues.actif", true),
-            config.getInt("dialogues.min-protocol", 771));
+            config.getInt("dialogues.min-protocol", 771),
+            readMenu(config));
+    }
+
+    /**
+     * Section menu de config.yml. Une taille ou des cases incohérentes (hors du menu, deux fois la même) sont signalées
+     * et remplacées par la disposition d'origine ; un matériau inconnu par celui d'origine.
+     */
+    private MenuLayout readMenu(FileConfiguration config) {
+        int size = config.getInt("menu.lignes", 3) * 9;
+        int item = config.getInt("menu.case-item", 13);
+        int glass = config.getInt("menu.case-vitre", 15);
+        int info = config.getInt("menu.case-info", 11);
+        if (size < 9 || size > 54 || item == glass || item == info || glass == info
+            || item < 0 || glass < 0 || info < 0 || item >= size || glass >= size || info >= size) {
+            getLogger().warning("config.yml, menu : lignes ou cases incohérentes, disposition d'origine utilisée (3 lignes, cases 13, 15, 11).");
+            size = 27;
+            item = 13;
+            glass = 15;
+            info = 11;
+        }
+        return new MenuLayout(size, item, glass, info,
+            menuMaterial(config, "menu.fond", Material.BLACK_STAINED_GLASS_PANE),
+            menuMaterial(config, "menu.info", Material.NAME_TAG),
+            menuMaterial(config, "menu.vitre-vide", Material.WHITE_STAINED_GLASS_PANE),
+            menuMaterial(config, "menu.vitre-valider", Material.LIME_STAINED_GLASS_PANE),
+            menuMaterial(config, "menu.vitre-refus", Material.RED_STAINED_GLASS_PANE));
+    }
+
+    private Material menuMaterial(FileConfiguration config, String path, Material fallback) {
+        Material material = NomsJeu.materiau(config.getString(path), getLogger(), "config.yml, " + path);
+        if (material != null && (!material.isItem() || material.isAir())) {
+            getLogger().warning("config.yml, " + path + " : « " + material.getKey() + " » n'est pas un objet, " + fallback.getKey() + " utilisé.");
+            material = null;
+        }
+        return material != null ? material : fallback;
     }
 
     // ------------------------------------------------------------------ tag
@@ -122,8 +175,8 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
     private ItemStack createTag(int amount) {
         ItemStack tag = new ItemStack(settings.tagMaterial(), Math.max(1, amount));
         ItemMeta meta = tag.getItemMeta();
-        meta.setDisplayName(color(getConfig().getString("tag.nom", "")));
-        meta.setLore(getConfig().getStringList("tag.lore").stream().map(SHItemTags::color).toList());
+        meta.setDisplayName(color(config.getString("tag.nom", "")));
+        meta.setLore(config.getStringList("tag.lore").stream().map(SHItemTags::color).toList());
         tag.setItemMeta(meta);
         NBT.modify(tag, nbt -> {
             nbt.setString(NBT_KEY, NAME_TAG);
@@ -254,7 +307,7 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
             return;
         }
         YamlConfiguration created = defaultMessages();
-        ConfigurationSection old = getConfig().getConfigurationSection("messages");
+        ConfigurationSection old = config.getConfigurationSection("messages");
         if (old != null) {
             for (String key : old.getKeys(false)) {
                 if (!key.equals("usage") && old.isString(key)) {
@@ -271,26 +324,36 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
     }
 
     private YamlConfiguration defaultMessages() {
-        try (InputStream in = getResource("messages.yml")) {
+        return jarFile("messages.yml");
+    }
+
+    /** Copie du jar d'un fichier de configuration. */
+    private YamlConfiguration jarFile(String name) {
+        try (InputStream in = getResource(name)) {
             if (in != null) {
                 return YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
             }
         } catch (IOException e) {
-            getLogger().warning("messages.yml du jar illisible : " + e.getMessage());
+            getLogger().warning(name + " du jar illisible : " + e.getMessage());
         }
         return new YamlConfiguration();
     }
 
-    /** messages.yml du serveur ; les clés absentes retombent sur le texte du jar. */
+    /** messages.yml du serveur, complété des textes nouveaux du jar ; les clés absentes retombent sur le texte du jar. */
     private YamlConfiguration readMessages() throws IOException, InvalidConfigurationException {
-        YamlConfiguration yaml = new YamlConfiguration();
-        yaml.load(new File(getDataFolder(), "messages.yml"));
-        yaml.setDefaults(defaultMessages());
-        return yaml;
+        return FichierConfig.charger(this, "messages.yml");
+    }
+
+    /** config.yml du serveur, complété des options nouvelles du jar ; les clés absentes prennent la valeur du jar. */
+    private YamlConfiguration readConfig() throws IOException, InvalidConfigurationException {
+        return FichierConfig.charger(this, "config.yml", CONTENT);
     }
 
     private static String firstLine(Exception e) {
-        String text = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        // FichierConfig ajoute le nom du fichier au message : la cause garde celui de l'analyseur seul
+        Throwable cause = e instanceof InvalidConfigurationException && e.getCause() instanceof InvalidConfigurationException
+            ? e.getCause() : e;
+        String text = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
         int end = text.indexOf('\n');
         return (end < 0 ? text : text.substring(0, end)).trim();
     }
@@ -300,11 +363,11 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
      * fichier et la première ligne de l'erreur, null quand tout est rechargé. Un dialogue déjà ouvert garde son item.
      */
     private String[] reload() {
-        File configFile = new File(getDataFolder(), "config.yml");
+        YamlConfiguration newConfig;
         try {
-            new YamlConfiguration().load(configFile);
+            newConfig = readConfig();
         } catch (IOException | InvalidConfigurationException e) {
-            return new String[]{configFile.getName(), firstLine(e)};
+            return new String[]{"config.yml", firstLine(e)};
         }
         YamlConfiguration newMessages;
         try {
@@ -312,10 +375,10 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
         } catch (IOException | InvalidConfigurationException e) {
             return new String[]{"messages.yml", firstLine(e)};
         }
-        reloadConfig();
+        config = newConfig;
         messages = newMessages;
-        settings = readSettings(getConfig());
-        blindness.setEnabled(getConfig().getBoolean("aveugler-pendant-dialogues", true));
+        settings = readSettings(config);
+        blindness.setEnabled(config.getBoolean("aveugler-pendant-dialogues", true));
         return null;
     }
 
@@ -327,7 +390,7 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
      */
     void log(String fileKey, String messageKey, String... replacements) {
         // un seul argument : lit aussi la valeur du jar quand la section manque (config d'avant le journal)
-        String file = getConfig().getString("journal." + fileKey);
+        String file = config.getString("journal." + fileKey);
         // couleurs retirées du texte avant les variables : un nom en codes & (%code%) reste lisible
         String text = ChatColor.stripColor(color(raw(messageKey)));
         if (file == null || file.isEmpty() || text.isEmpty()) {
@@ -341,7 +404,7 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
 
     /** Son de config.yml › sons, entendu par ce joueur seul. Son vide ou none : silence. */
     void son(Player player, String key) {
-        ConfigurationSection section = getConfig().getConfigurationSection("sons." + key);
+        ConfigurationSection section = config.getConfigurationSection("sons." + key);
         if (section == null) {
             return;
         }
@@ -349,17 +412,8 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
         if (raw.isEmpty() || raw.equalsIgnoreCase("none")) {
             return;
         }
-        Sound sound;
-        if (raw.indexOf(':') >= 0 || raw.indexOf('.') >= 0) {
-            NamespacedKey id = NamespacedKey.fromString(raw.toLowerCase(Locale.ROOT));
-            sound = id == null ? null : Registry.SOUND_EVENT.get(id);
-        } else {
-            try {
-                sound = (Sound) Sound.class.getField(raw.toUpperCase(Locale.ROOT)).get(null);
-            } catch (ReflectiveOperationException | ClassCastException e) {
-                sound = null;
-            }
-        }
+        // Identifiant du jeu (minecraft:entity.villager.no) ou ancien nom (ENTITY_VILLAGER_NO)
+        Sound sound = NomsJeu.son(raw, null, null);
         if (sound == null) {
             getLogger().warning("Son inconnu dans config.yml (sons." + key + ") : " + raw);
             return;
