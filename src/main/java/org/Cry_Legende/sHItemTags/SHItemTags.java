@@ -421,10 +421,9 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
         player.playSound(player.getLocation(), sound, (float) section.getDouble("volume", 1.0), (float) section.getDouble("hauteur", 1.0));
     }
 
+    /** Donne l'objet comme /give : si l'inventaire est plein, le reste est posé sur le joueur, à son nom. */
     void give(Player player, ItemStack item) {
-        for (ItemStack left : player.getInventory().addItem(item).values()) {
-            player.getWorld().dropItem(player.getLocation(), left);
-        }
+        Dons.donner(player, item);
     }
 
     /** Texte brut d'un message (codes & non traduits), vide s'il manque. */
