@@ -29,6 +29,8 @@ Utilisé sur : **Opale**.
 
 Le Nametag n'est retiré qu'à la réussite du renommage. Fermer le menu rend l'item posé. Les clients sans dialogues (avant 1.21.6, lus avec ViaVersion) écrivent le nom dans le chat après avoir validé l'item.
 
+Un Nametag donné dans un format plus ancien (texte d'avant, tooltip masqué et couleur de cuir ajoutés par la mise à jour du jeu) est remplacé par celui que le plugin donne aujourd'hui, même quantité, même case : à la connexion (inventaire et coffre de l'End), à l'ouverture d'un conteneur, au ramassage et lors d'un tour régulier des joueurs en ligne. Les deux formats ne restent donc pas côte à côte sans s'empiler. Un nom donné au tag par le joueur (enclume) est gardé.
+
 ## Journal
 
 Avec SHLogs, dans `plugins/SHLogs/SHItemTags/<mois>/` (sans SHLogs, la console) : `renommages` (ancien et nouveau nom, en clair et en codes &), `refus` (« Renommer » refusé pour un mot interdit ou une imitation), `dons` (`give` et `giveall`). Fichiers dans `config.yml` › `journal`, textes dans `messages.yml` › `journal`.

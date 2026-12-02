@@ -1,6 +1,8 @@
 package org.Cry_Legende.sHItemTags;
 
 import de.tr7zw.nbtapi.NBT;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -65,6 +67,9 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
     private volatile Settings settings;
     private DialogBlindness blindness;
     private RenameFlow flow;
+    // Remplace les Nametags d'un autre format par celui d'aujourd'hui ; matières relues si tag.materiau change au reload
+    private ConversionObjets conversion;
+    private Set<Material> materiauxConvertis = Set.of();
 
     @Override
     public void onEnable() {
@@ -86,12 +91,16 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
         blindness = new DialogBlindness(this, config.getBoolean("aveugler-pendant-dialogues", true));
         flow = new RenameFlow(this, blindness);
         getServer().getPluginManager().registerEvents(flow, this);
+        demarrerConversion();
         getCommand("shitemtags").setExecutor(this);
         getCommand("shitemtags").setTabCompleter(this);
     }
 
     @Override
     public void onDisable() {
+        if (conversion != null) {
+            conversion.arreter();
+        }
         // Le tag n'est retiré qu'à la réussite d'un renommage : rien à rendre aux joueurs en cours
         if (flow != null) {
             flow.shutdown();
@@ -173,15 +182,55 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
     // ------------------------------------------------------------------ tag
 
     private ItemStack createTag(int amount) {
+        return createTag(amount, null);
+    }
+
+    /** Le Nametag d'aujourd'hui ; avec un nom, celui que le joueur lui a donné (enclume) au lieu du nom du plugin. */
+    private ItemStack createTag(int amount, Component customName) {
         ItemStack tag = new ItemStack(settings.tagMaterial(), Math.max(1, amount));
         ItemMeta meta = tag.getItemMeta();
-        meta.setDisplayName(color(config.getString("tag.nom", "")));
+        if (customName == null) {
+            meta.setDisplayName(color(config.getString("tag.nom", "")));
+        } else {
+            meta.displayName(customName);
+        }
         meta.setLore(config.getStringList("tag.lore").stream().map(SHItemTags::color).toList());
         tag.setItemMeta(meta);
         NBT.modify(tag, nbt -> {
             nbt.setString(NBT_KEY, NAME_TAG);
         });
         return tag;
+    }
+
+    /** Les deux matières que isTag accepte : un tag donné avant un changement de tag.materiau reste reconnu. */
+    private Set<Material> materiauxDuTag() {
+        return EnumSet.of(Material.NAME_TAG, settings.tagMaterial());
+    }
+
+    private void demarrerConversion() {
+        if (conversion != null) {
+            conversion.arreter();
+        }
+        materiauxConvertis = materiauxDuTag();
+        conversion = new ConversionObjets(this, materiauxConvertis, (objet, porteur) -> tagActuel(objet));
+    }
+
+    /**
+     * Un Nametag d'un autre format devient celui que le plugin donne aujourd'hui, même quantité : les deux s'empilent.
+     * C'est le cas des tags de l'ancien ItemTags passés par la mise à jour 1.20.5 du jeu : leur marque « masquer la
+     * teinture » a fait naître une couleur de cuir (10511680) et un tooltip masqué, et leur texte n'a pas les marques
+     * explicites du texte d'aujourd'hui. Nul pour le tag déjà actuel et pour tout objet sans la marque ItemTagType
+     * (Nametag du jeu, d'un autre plugin). Un nom donné par le joueur à son tag (enclume) est gardé.
+     */
+    private ItemStack tagActuel(ItemStack objet) {
+        if (!isTag(objet)) {
+            return null;
+        }
+        Component nom = objet.getItemMeta().displayName();
+        String nomDuTag = ChatColor.stripColor(color(config.getString("tag.nom", "")));
+        boolean renomme = nom != null && !PlainTextComponentSerializer.plainText().serialize(nom).equals(nomDuTag);
+        ItemStack actuel = createTag(objet.getAmount(), renomme ? nom : null);
+        return actuel.isSimilar(objet) ? null : actuel;
     }
 
     boolean isTag(ItemStack item) {
@@ -379,6 +428,9 @@ public class SHItemTags extends JavaPlugin implements CommandExecutor, TabComple
         messages = newMessages;
         settings = readSettings(config);
         blindness.setEnabled(config.getBoolean("aveugler-pendant-dialogues", true));
+        if (!materiauxDuTag().equals(materiauxConvertis)) {
+            demarrerConversion();
+        }
         return null;
     }
 
